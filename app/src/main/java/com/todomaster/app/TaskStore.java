@@ -239,13 +239,14 @@ final class TaskStore extends SQLiteOpenHelper {
         return true;
     }
 
-    void advanceTimed(Task task) {
-        if (!task.timed || task.repeatIntervalMinutes < 1 || task.paused || task.deleted || task.dueAt > System.currentTimeMillis()) return;
+    // Only an active task can advance to another occurrence.
+    boolean advanceTimed(Task task) {
+        if (!task.timed || task.repeatIntervalMinutes < 1 || task.done || task.paused || task.deleted || task.dueAt > System.currentTimeMillis()) return false;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
             Task current = get(task.id);
-            if (current == null || current.dueAt != task.dueAt || current.paused || current.deleted) {
+            if (current == null || current.dueAt != task.dueAt || current.done || current.paused || current.deleted) {
                 if (current != null) {
                     task.dueAt = current.dueAt;
                     task.done = current.done;
@@ -258,9 +259,8 @@ final class TaskStore extends SQLiteOpenHelper {
                     task.remindAt = current.remindAt;
                 }
                 db.setTransactionSuccessful();
-                return;
+                return false;
             }
-            task.done = current.done;
             task.title = current.title;
             task.note = current.note;
             task.category = current.category;
@@ -270,17 +270,6 @@ final class TaskStore extends SQLiteOpenHelper {
             task.reminderTimes.addAll(current.reminderTimes);
             task.fixedReminderTimes.clear();
             task.fixedReminderTimes.addAll(current.fixedReminderTimes);
-            if (task.done) {
-                Task history = new Task();
-                history.title = task.title;
-                history.note = task.note;
-                history.category = task.category;
-                history.priority = task.priority;
-                history.dueAt = task.dueAt;
-                history.timed = true;
-                history.done = true;
-                save(history);
-            }
             long previousDue = task.dueAt;
             long interval = task.repeatIntervalMinutes * 60000L;
             long steps = (System.currentTimeMillis() - previousDue) / interval + 1;
@@ -289,9 +278,9 @@ final class TaskStore extends SQLiteOpenHelper {
             task.fixedReminderTimes.clear();
             task.remindAt = 0;
             task.snoozeAt = 0;
-            task.done = false;
             save(task);
             db.setTransactionSuccessful();
+            return true;
         } finally { db.endTransaction(); }
     }
 

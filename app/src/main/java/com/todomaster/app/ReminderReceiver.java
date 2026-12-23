@@ -55,21 +55,20 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
         long scheduled = intent.getLongExtra("reminder_time", -1);
         if (scheduled < 0 && task != null) scheduled = task.remindAt;
-        if (task == null || task.deleted || task.paused) return;
-        if (task.timed && task.repeatIntervalMinutes > 0 && task.dueAt <= System.currentTimeMillis()) {
-            boolean notifyDue = scheduled <= task.dueAt;
-            String dueTitle = task.title;
-            long dueAt = task.dueAt;
-            store.advanceTimed(task);
+        if (task == null || task.done || task.deleted || task.paused) return;
+        if (task.timed) {
+            if (task.repeatIntervalMinutes < 1 || scheduled != task.dueAt
+                    || task.dueAt > System.currentTimeMillis()) return;
+            boolean notifyDue = store.advanceTimed(task);
             ReminderScheduler.update(context, task);
-            if (notifyDue && task.dueAt != dueAt) {
+            if (notifyDue) {
                 NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-                showNotification(context, manager, task, "定时任务时间到了", dueTitle + " · 本次执行时间已到", false, false);
+                showNotification(context, manager, task, "定时任务时间到了", task.title + " · 本次执行时间已到", false, false);
             }
             return;
         }
-        if (task.done ||
-                (!task.reminderTimes.contains(scheduled) && task.snoozeAt != scheduled)
+        boolean atDue = task.dueAt > 0 && scheduled == task.dueAt;
+        if (scheduled <= 0 || (!atDue && !task.reminderTimes.contains(scheduled) && task.snoozeAt != scheduled)
                 || scheduled > System.currentTimeMillis() + 60000) return;
         if (task.snoozeAt == scheduled) {
             task.snoozeAt = 0;
@@ -77,7 +76,7 @@ public final class ReminderReceiver extends BroadcastReceiver {
         }
         ReminderScheduler.update(context, task);
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        showNotification(context, manager, task, "咻咿提醒你：待办即将到期",
+        showNotification(context, manager, task, atDue ? "咻咿提醒你：待办已到期" : "咻咿提醒你：待办即将到期",
                 task.title + " · " + remaining(task.dueAt), task.dueAt - System.currentTimeMillis() > 10 * 60000L);
     }
 

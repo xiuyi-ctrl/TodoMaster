@@ -150,7 +150,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         boolean advanced = false;
         for (TaskStore.Task task : store.all(false)) {
-            if (task.timed && !task.paused && task.repeatIntervalMinutes > 0 && task.dueAt <= System.currentTimeMillis()) {
+            if (task.timed && !task.done && !task.paused && task.repeatIntervalMinutes > 0 && task.dueAt <= System.currentTimeMillis()) {
                 store.advanceTimed(task);
                 ReminderScheduler.update(this, task);
                 advanced = true;
@@ -644,7 +644,7 @@ public final class MainActivity extends Activity {
             if (task.paused || task.deleted || task.done) continue;
             for (long time : task.reminderTimes) if (time > now && time < next) next = time;
             if (task.snoozeAt > now && task.snoozeAt < next) next = task.snoozeAt;
-            if (task.timed && task.repeatIntervalMinutes > 0 && task.dueAt > now && task.dueAt < next) next = task.dueAt;
+            if ((!task.timed || task.repeatIntervalMinutes > 0) && task.dueAt > now && task.dueAt < next) next = task.dueAt;
         }
         return next == Long.MAX_VALUE ? 0 : next;
     }
@@ -1506,6 +1506,7 @@ public final class MainActivity extends Activity {
             } else {
                 task.done = false;
                 store.save(task);
+                store.advanceTimed(task);
             }
             ReminderScheduler.update(this, task);
             animateTaskChange(task, card, check, title, cardBackground, checked);
@@ -1569,7 +1570,7 @@ public final class MainActivity extends Activity {
         }
         if (task.remindAt > 0 && !task.done && task.dueAt == 0) card.addView(meta(R.drawable.ic_bell, reminderLabel(task), false));
         if (task.timed && task.repeatIntervalMinutes > 0) card.addView(meta(R.drawable.ic_clock,
-                task.paused ? "已暂停" : "每隔" + advanceLabel(task.repeatIntervalMinutes) + "执行", false));
+                task.done ? "已完成 · 提醒已停止" : task.paused ? "已暂停" : "每隔" + advanceLabel(task.repeatIntervalMinutes) + "执行", false));
     }
 
     private void showTaskMenu(View anchor, TaskStore.Task task) {
@@ -2047,7 +2048,7 @@ public final class MainActivity extends Activity {
                     advances.remove(minutes);
                     selectedReminders.removeView(selected);
                     int count = advances.size() + fixedTimes.size() + (snooze[0] > 0 ? 1 : 0);
-                    hint.setText(count == 0 ? "不发送提醒通知" : "已设置 " + count + " 次提醒，点击上方时间可移除");
+                    hint.setText(count == 0 ? due[0] == 0 ? "未设置截止时间" : "截止时提醒" : "已有 " + count + " 次额外提醒，截止时也会提醒");
                 });
             }
             for (long fixed : new ArrayList<>(fixedTimes)) {
@@ -2062,13 +2063,13 @@ public final class MainActivity extends Activity {
                     fixedTimes.remove(fixed);
                     selectedReminders.removeView(selected);
                     int count = advances.size() + fixedTimes.size() + (snooze[0] > 0 ? 1 : 0);
-                    hint.setText(count == 0 ? "不发送提醒通知" : "已设置 " + count + " 次提醒，点击上方时间可移除");
+                    hint.setText(count == 0 ? due[0] == 0 ? "未设置截止时间" : "截止时提醒" : "已有 " + count + " 次额外提醒，截止时也会提醒");
                 });
             }
             int count = advances.size() + fixedTimes.size() + (snooze[0] > 0 ? 1 : 0);
-            hint.setText(count == 0 ? "不发送提醒通知" : due[0] == 0
+            hint.setText(count == 0 ? due[0] == 0 ? "未设置截止时间" : "截止时提醒" : due[0] == 0
                     ? timedForm ? "请先选择执行时间" : "请先选择截止时间"
-                    : "已设置 " + count + " 次提醒，点击上方时间可移除");
+                    : "已有 " + count + " 次额外提醒，截止时也会提醒");
         };
         snoozeChoice.setOnClickListener(v -> { snooze[0] = 0; snoozeChoice.setVisibility(View.GONE); refreshHint.run(); });
         reminder.setOnClickListener(v -> {
@@ -2153,7 +2154,7 @@ public final class MainActivity extends Activity {
             editing = false;
             if (calendarPage) showCalendar(); else showHome();
             toast(timedForm ? "已保存定时任务" : "已保存待办");
-            if (timedForm || !reminderTimes.isEmpty()) askNotificationPermission();
+            if (task.dueAt > 0) askNotificationPermission();
         });
     }
 
